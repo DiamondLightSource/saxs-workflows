@@ -1,0 +1,93 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ClusterWorkflowTemplate
+metadata:
+  name: B21-basic-reduction
+  labels:
+    workflows.diamond.ac.uk/science-group-soft-condensed-matter: "true"
+  annotations:
+    workflows.argoproj.io/title: B21-basic-reduction
+    workflows.argoproj.io/description: |
+      # This takes a NeXus filenumber and runs Eiger detector correction.
+      # Multi-point scans (e.g. blower temperature series) produce one pattern
+      # per data point: patterns.h5, point_NN_<T>C_{tth,q}.xy and point_* folders.
+      # Data points with no beam are skipped (no point_* outputs) and the run
+      # finishes with warnings; the run fails only if every point lacks beam.
+      This takes a NeXus file containing 2D data, and reduces it to a 1D I/q 
+      curve.
+    workflows.diamond.ac.uk/repository: "https://github.com/DiamondLightSource/saxs-workflows"
+spec:
+  entrypoint: workflow-entry
+  arguments:
+    parameters:
+      - name: filenumber
+        value: "12345"
+      - name: visitdir
+        valueFrom:
+          configMapKeyRef:
+            name: sessionspaces
+            key: data_directory
+      - name: calibration
+        value: ""
+      - name: mask
+        value: ""
+      - name: constants
+        value: ""
+      - name: output-dir
+        value: ""
+  volumes:
+  - name: session
+    hostPath:
+      path: "{{`{{ workflow.parameters.visitdir }}`}}"
+      type: Directory
+  volumeClaimTemplates:
+  - metadata:
+      name: tmpdir
+    spec:
+      accessModes: ["ReadWriteOnce"]
+      resources:
+        requests:
+          storage: 1Gi
+      storageClassName: netapp
+  templates:
+    - name: b21-basic-reduction
+      inputs:
+        parameters:
+          - name: filenumber
+      script:
+        image: ghcr.io/diamondlightsource/saxs-toolbox:latest
+        command: ["sh"]
+        volumeMounts:
+        - name: tmpdir
+          mountPath: /tmp
+        - name: session
+          mountPath: "{{`{{ workflow.parameters.visitdir }}`}}"
+        env:
+          - name: MKL_NUM_THREADS
+            value: "1"
+          - name: NUMEXPR_NUM_THREADS
+            value: "1"
+          - name: OMP_NUM_THREADS
+            value: "1"
+        source: |
+          {{- .Files.Get "scripts/B21-basic-reduction.sh" | nindent 10 }}
+      podSpecPatch: |
+        containers:
+        - name: main
+          resources:
+            requests:
+              cpu: "4"
+              memory: 10Gi
+            limits:
+              cpu: "4"
+              memory: 20Gi
+
+    - name: workflow-entry
+      dag:
+        tasks:
+        - name: b21-basic-reduction
+          template: b21-basic-reduction
+          dependencies: []
+          arguments:
+            parameters:
+            - name: filenumber
+              value: "{{`{{workflow.parameters.filenumber}}`}}"

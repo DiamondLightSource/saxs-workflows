@@ -34,6 +34,11 @@ spec:
         value: ""
       - name: output-dir
         value: ""
+      - name: overwrite
+        value: "false"
+        enum:
+          - "false"
+          - "true"
   volumes:
   - name: session
     hostPath:

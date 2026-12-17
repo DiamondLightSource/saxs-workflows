@@ -15,6 +15,7 @@ calibration="{{workflow.parameters.calibration}}"
 mask="{{workflow.parameters.mask}}"
 constants="{{workflow.parameters.constants}}"
 output_dir="{{workflow.parameters.output-dir}}"
+overwrite="{{workflow.parameters.overwrite}}"
 
 fail() {
     echo "ERROR: $*" >&2
@@ -34,6 +35,10 @@ case "$filenumber" in
 esac
 [ -n "$calibration" ] || fail "the calibration parameter is required"
 [ -n "$mask" ] || fail "the mask parameter is required"
+case "$overwrite" in
+    true | false) ;;
+    *) fail "overwrite must be 'true' or 'false', got '$overwrite'" ;;
+esac
 
 nexus="$visitdir/b21-$filenumber.nxs"
 calibration=$(in_visit "$calibration")
@@ -53,6 +58,9 @@ set -- b21-reduce \
     --workdir /tmp
 if [ -n "$constants" ]; then
     set -- "$@" --constants "$(in_visit "$constants")"
+fi
+if [ "$overwrite" = true ]; then
+    set -- "$@" --overwrite
 fi
 
 echo "Running: saxs-toolbox $*"
